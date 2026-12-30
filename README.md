@@ -1,26 +1,26 @@
 # cross-agent
 
-**Stop copy-pasting between Codex, Claude Code, and Antigravity.**
+**Stop copy-pasting between ChatGPT/Codex, Claude (Code), and Gemini (Antigravity).**
 
-Get blind second opinions, adversarial critiques, bounded read-only research, or full 3-family reviews directly from whichever AI CLI you're already working in—**using your regular CLI subscriptions, with no API keys, extra billing, or background daemons.**
+Get blind second opinions, adversarial critiques, bounded read-only research, or full 3-family reviews directly from whichever AI CLI you're already working in—**using your existing subscriptions (ChatGPT, Claude, Gemini), with no API keys, extra billing, or background daemons.**
 
 ```text
-You (in Codex / Claude Code / Antigravity)
+You (in ChatGPT/Codex, Claude Code, or Gemini/Antigravity)
   └─► cross-agent (sandboxed, read-only, text-packet only)
-        ├─► OpenAI Codex CLI  (GPT)
-        ├─► Claude Code       (Claude)
-        └─► Antigravity CLI   (Gemini)
+        ├─► ChatGPT / Codex CLI    (GPT)
+        ├─► Claude (Code)          (Claude)
+        └─► Gemini (Antigravity)   (Gemini)
 ```
 
 ## Why this exists
 
-If you already pay for multiple AI coding assistants, you know the routine: copy a draft, plan, or tricky bug out of one terminal, paste it into another, strip out your first model's bias, and stitch the feedback back together by hand.
+If you already pay for ChatGPT, Claude, and Gemini subscriptions, you know the routine: copy a draft, plan, or tricky bug out of one terminal, paste it into another, strip out your first model's bias, and stitch the feedback back together by hand.
 
 Most multi-model tools make you configure separate API keys, pay per-token on top of subscriptions you already have, or give secondary models uncontrolled access to your workspace.
 
 **`cross-agent` fixes that with one portable skill and a single zero-dependency Python script:**
 
-- **No more copy-paste:** Trigger independent reviews or read-only delegation from Codex, Claude Code, or Antigravity using natural language (e.g. *"get a blind second opinion from Claude"*, *"have Gemini verify these claims against the excerpts"*, *"run a 3-family review"*).
+- **No more copy-paste:** Trigger independent reviews or read-only delegation from ChatGPT/Codex, Claude (Code), or Gemini (Antigravity) using natural language (e.g. *"get a blind second opinion from Claude"*, *"have Gemini verify these claims against the excerpts"*, *"run a 3-family review"*).
 - **Uses your existing subscriptions:** Runs through your signed-in local `codex`, `claude`, and `agy` CLIs—no API keys or separate API spend.
 - **True blind review, no majority voting:** By default, reviewers answer without seeing the coordinating model's draft, and disagreements are verified against actual evidence rather than settled by a vote.
 - **Real cross-family diversity:** Distinguishes *model family* from *platform* (e.g. Claude via Antigravity is still Claude, never counted as an independent second opinion alongside Claude Code).
