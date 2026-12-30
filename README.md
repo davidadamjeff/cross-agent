@@ -1,16 +1,32 @@
 # cross-agent
 
-A shared skill and zero-dependency Python runner that lets **OpenAI Codex CLI**, **Anthropic Claude Code**, and **Google Antigravity (`agy`)** consult each other across model families (**GPT**, **Claude**, **Gemini**) for independent blind reviews, critiques, bounded read-only delegation, and multi-family panels.
+**Stop copy-pasting between Codex, Claude Code, and Antigravity.**
 
-Works from any of the three CLIs using your existing local CLI sign-ins—no separate API keys, daemons, or background services required.
+Get blind second opinions, adversarial critiques, bounded read-only research, or full 3-family reviews directly from whichever AI CLI you're already working in—**using your regular CLI subscriptions, with no API keys, extra billing, or background daemons.**
 
-## Highlights
+```text
+You (in Codex / Claude Code / Antigravity)
+  └─► cross-agent (sandboxed, read-only, text-packet only)
+        ├─► OpenAI Codex CLI  (GPT)
+        ├─► Claude Code       (Claude)
+        └─► Antigravity CLI   (Gemini)
+```
 
-- **Model family vs. platform independence:** Distinguishes the underlying model family from the host CLI (for example, running Claude through Antigravity is still the Claude family and is never counted as an independent second opinion alongside Claude Code).
-- **Defense-in-depth read-only isolation:** Every outgoing consultation runs as a single text packet over `stdin` (`<= 240 KB`), with per-process macOS `sandbox-exec` restrictions (blocking writes outside scratch/CLI state and blocking reads of private folders such as Documents, Desktop, iCloud, `.ssh`, Mail, and Messages) plus per-CLI tool denial and scrubbed environment variables.
-- **Explicit authorization & loop guard:** `plan` previews routes locally; `run` requires an exact `--allow <route>` match per destination. `AGENT_BRIDGE_DEPTH` blocks recursive A → B → A delegation in code.
-- **Live catalog discovery & model verification:** `scan` inspects each CLI's live model catalog without sending a prompt, warns on unrelated new model IDs, blocks unreviewed or missing selections, and verifies reported model identities on responses.
-- **Privacy-preserving outcome tracking:** Local `runs.jsonl` and `feedback.jsonl` (`0600`) record only metadata and random run IDs—never prompts, evidence, or answers.
+## Why this exists
+
+If you already pay for multiple AI coding assistants, you know the routine: copy a draft, plan, or tricky bug out of one terminal, paste it into another, strip out your first model's bias, and stitch the feedback back together by hand.
+
+Most multi-model tools make you configure separate API keys, pay per-token on top of subscriptions you already have, or give secondary models uncontrolled access to your workspace.
+
+**`cross-agent` fixes that with one portable skill and a single zero-dependency Python script:**
+
+- **No more copy-paste:** Trigger independent reviews or read-only delegation from Codex, Claude Code, or Antigravity using natural language (e.g. *"get a blind second opinion from Claude"*, *"have Gemini verify these claims against the excerpts"*, *"run a 3-family review"*).
+- **Uses your existing subscriptions:** Runs through your signed-in local `codex`, `claude`, and `agy` CLIs—no API keys or separate API spend.
+- **True blind review, no majority voting:** By default, reviewers answer without seeing the coordinating model's draft, and disagreements are verified against actual evidence rather than settled by a vote.
+- **Real cross-family diversity:** Distinguishes *model family* from *platform* (e.g. Claude via Antigravity is still Claude, never counted as an independent second opinion alongside Claude Code).
+- **Read-only by design, not just by prompt:** Every call sends one explicit plain-text packet over `stdin` (`<= 240 KB`), wrapped in macOS `sandbox-exec` restrictions (blocking writes and sensitive local folders like Documents, Desktop, iCloud, `.ssh`, Mail, and Messages) plus per-CLI tool denial and scrubbed env vars.
+- **Explicit consent & loop protection:** `plan` previews routes locally; `run` requires an exact `--allow <route>` match per destination. `AGENT_BRIDGE_DEPTH` prevents A → B → A delegation loops in code.
+- **Live catalog discovery & local stats:** `scan` checks live CLI catalogs without spending a prompt, verifies reported model IDs, and logs privacy-safe metadata/outcomes locally (`0600`, no prompts or answers stored).
 
 ## Repository Layout
 
