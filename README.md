@@ -28,6 +28,12 @@ Most multi-model tools make you configure separate API keys, pay per-token on to
 - **Explicit consent & loop protection:** `plan` previews routes locally; `run` requires an exact `--allow <route>` match per destination. `AGENT_BRIDGE_DEPTH` prevents A → B → A delegation loops in code.
 - **Live catalog discovery & local stats:** `scan` checks live CLI catalogs without spending a prompt, verifies reported model IDs, and logs privacy-safe metadata/outcomes locally (`0600`, no prompts or answers stored).
 
+### Why blind multi-family review works in practice
+
+The coordinating CLI checks what requires direct local access—files, tests, PDF layout, reference matching, and original sources—while the external reviewer receives only a clean, de-identified packet without seeing the first model's conclusions. Because each model family has different blind spots, the external review routinely surfaces overbroad claims, counterexamples, or internal inconsistencies that the first model normalized.
+
+`cross-agent` also pairs directly with specialist skills such as [`academic-examiner`](https://github.com/davidadamjeff/academic-examiner) (see `--task academic-verification` in [routing.md](cross-agent/references/routing.md)).
+
 ## Repository Layout
 
 ```text
