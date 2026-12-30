@@ -81,6 +81,12 @@ def choose(args):
     if args.caller != "agy" and args.origin and family != ROUTES[args.caller]["family"]:
         raise ValueError("caller family mismatch")
     mode = args.mode
+    if args.task == "academic-verification":
+        # Complete, parallel, same-snapshot reviews. Preserve explicit local/one-route scope.
+        if mode == "auto":
+            mode = "blind" if args.to else "council"
+        if mode not in ("solo", "blind", "council"):
+            raise ValueError("use blind, council or solo for academic-verification")
     if mode == "auto":
         if args.risk == "routine" and not args.to:
             mode = "solo"
@@ -96,6 +102,8 @@ def choose(args):
         return {"mode": "solo", "calls": []}
     tier = args.tier or {"routine": "fast", "normal": "standard",
                          "high": "deep", "critical": "deep"}[args.risk]
+    if args.task == "academic-verification" and not args.tier:
+        tier = "deep"
     count = 2 if mode == "council" else 1
     if args.to and count == 2:
         raise ValueError("council needs two other families, use separate calls to customize")
@@ -559,6 +567,8 @@ def doctor(args):
 def time_limit(call, task, size, requested):
     if requested is not None:
         return requested
+    if task == "academic-verification":
+        return 600 if call["cli"] == "agy" else 360
     if call["cli"] == "agy" and task == "evidence" and size >= 12_000:
         return 480
     if size >= 48_000 and task in ("academic", "code", "evidence"):
@@ -616,7 +626,7 @@ def main():
         if action == "run":
             p.add_argument("--allow", action="append", choices=ROUTES, default=[],
                            help="authorize one exact route for this packet, repeat for council")
-            p.add_argument("--timeout", type=int, help="1–600 seconds per call. Adaptive default 180–480. AGY has 15 s exit grace.")
+            p.add_argument("--timeout", type=int, help="1–600 seconds per call. Adaptive default 180–600. AGY has 15 s exit grace.")
     args = parser.parse_args()
     if args.action in ("feedback", "stats"):
         result = evaluations(args.run_id, args.outcome) if args.action == "feedback" else evaluations()

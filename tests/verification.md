@@ -57,3 +57,7 @@ Supersedes v1 behavior for new unrelated model IDs, identity checks and timeouts
 - A disposable run log and feedback file verified the feedback and stats commands. No test ratings entered the normal statistics. Real outcome data has yet to accumulate. Deadline thresholds are operational defaults, not accuracy or speed estimates.
 
 Local history is tagged v1.0.0 before the changes and v1.1.0 after verification. Inspect with `git diff v1.0.0 v1.1.0`. Keep packet files and logs outside this synced workspace. No remote is required.
+
+## Full academic reviews, v1.2.0
+
+`python3 -B cross-agent/scripts/ask_cli.py plan --task academic-verification` previews two deep blind reviewers. The local coordinator performs the same review. With Codex as host the plan returned Claude Opus 5.6 high and Gemini 4 Carbon high. The 27 offline tests pass on Python 3.9 and 3.15. They include simulated host combinations, an exact packet comparison at dispatch, deadlines, solo mode, single-destination approval and refusal of partial authorization for a full panel. No private content is in the fixtures. The skill validator passed. The full-panel command was tested using simulated responses. Live reviews during the transition used separate calls with identical input.

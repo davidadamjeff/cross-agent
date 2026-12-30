@@ -18,7 +18,8 @@ Caller detection checks the nearest CLI in the direct shell chain and Codex sess
 |---|---|
 | Routine local task | No call. A default plan returns solo |
 | Small explicit extraction | --task extract --mode delegate --risk routine |
-| Independent coursework review | --task academic --risk normal |
+| Full Academic Verification | --task academic-verification |
+| Single grading question | --task academic --risk normal |
 | Hard evidence check | --task evidence --risk high |
 | Challenge a specific patch | --mode critique --task code --risk high |
 | Independent panel | --mode council --risk normal |
@@ -31,7 +32,17 @@ Auto uses blind for reviews and delegate for extraction. Use `--to codex|claude|
 
 The runner does not optimize quota automatically. Inspect `doctor --to agy` when remaining quota matters. Compare the correct group and both windows. Unknown quota is unknown. Adjust the plan before requesting authorization. Do not silently downgrade, change route or retry. Unavailable capability means local review or an authorized alternative.
 
-## Academic example
+## Full Academic Verification
+
+When asked to run Academic Verification and Cross-Agent, use `--task academic-verification` once for plan and once for run. Default to two deep blind reviewers from other families, plus the same full local review. With Codex as host this currently selects Claude Opus and Gemini Carbon. Confirm both destinations, both complete texts (or all relevant works), sources, retention and number of calls. An earlier approval for excerpts only does not cover this. Use `--mode solo` for local only or `--to ROUTE` for an explicitly limited reviewer. Never silently narrow scope.
+
+1. Freeze revisions. Keep the local evidence map and initial findings separate until the blind reviews return. Apply the Academic Verification skill's complete Deep and Examiner requirements, including original-source context, publication status and actual layout when available.
+2. Build one de-identified UTF-8 packet with every assessed section, references, disclosure, course requirements, teacher clarifications and short authorized source excerpts with page IDs for every work. Include adverse evidence. No names of students, private links, full books, earlier conclusions or other reviewers' feedback. Use consistent aliases and preserve wording and locators. Review background guides separately unless explicitly in scope.
+3. Give **each** external reviewer the whole packet and identical instructions to assess every document, every citation and source, method, counterarguments, formal requirements, disclosure and each grading criterion. Request separate Deep and Examiner findings with locators, limitations and prioritized remedies. Each starts independently. Never divide grading and sources between reviewers by default.
+4. If the packet cannot fit, cannot be shared or lacks sources, disclose the gap. Ask before additional calls or sharing. Do not silently truncate, switch providers or replace a full review with a sample. `--split-evidence` is a different workflow.
+5. Check every response for missing sections and works. Reconcile against originals, report actual per-reviewer coverage, limitations and disagreements. Distinguish whole-manuscript review from independently accessing full sources or viewing native layout. Record an outcome for each verified call. A failed or partial review stays visible.
+
+## Targeted academic example
 
 Read the accessible Google Doc once and record the revision or snapshot time. Gather the actual brief, rubric and original source pages. If Academic Verification is available, preserve its Deep and Examiner scopes separately. Otherwise state which checks are possible. Use source-verification and academic-examiner if available. Forward only relevant criteria and approved text, never direct Drive access. Reviewers receive plain text, so check tables, pagination and formatting against originals locally. A clean blind packet might read as follows.
 

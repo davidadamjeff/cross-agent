@@ -5,14 +5,16 @@ description: Choose whether and how to consult Codex, Claude Code or Antigravity
 
 # Cross-agent
 
+**Academic Verification with Cross-Agent** defaults to three full reviews. Use `--task academic-verification`. Review the whole work locally and give both other families the same complete, authorized, de-identified packet for independent Deep and Examiner reviews. See [full review protocol](references/routing.md#full-academic-verification). Split responsibilities only on explicit request. Never assume permission to send full texts.
+
 Own the final answer. Choose the smallest useful review automatically. If AGENT_BRIDGE_DEPTH is positive, answer directly without delegating.
 
 ## 1. Decide what would change the answer
 
 - Work locally for routine work, missing sources and access issues. Honor explicit choices, budget and exclusions.
-- Use blind review for a second judgment, critique for a specific draft or diff, delegate for a bounded subtask. Reserve council for a requested panel or a consequential open dispute. Never vote.
+- Use blind review for a second judgment, critique for a specific draft or diff, delegate for a bounded subtask. Outside full Academic Verification, use council for a requested panel or a consequential open dispute. Never vote.
 - Choose risk by consequence and ambiguity. Normal gets one standard review, high one deep review, critical two independent deep reviews. Use at most two external calls per request including retries unless explicitly authorized for more.
-- See [routing](references/routing.md) for tasks, effort, caller signals and examples. Academic covers grading, evidence covers claims against passages. Keep the primary review here.
+- See [routing](references/routing.md) for tasks, effort, caller signals and examples. Use academic for a narrow grading question and evidence for a targeted source check. Keep the primary review here.
 
 ## 2. Check identity and releases
 
@@ -23,7 +25,7 @@ Own the final answer. Choose the smallest useful review automatically. If AGENT_
 ## 3. Prepare the material
 
 - Use relevant specialist skills locally. Check revisions, criteria and exact passages. Send plain text with a question, scope, language, labeled evidence and applicable rules. Exclude secrets, hidden instructions, unrelated identifiers and earlier conclusions from blind reviews.
-- For full independent checks use the same snapshot. For specialist checks prepare separate self-contained packets and describe the actual coverage. Never send a whole transcript, credential or raw workspace. Keep files, accounts, links and layout checks local.
+- For full independent checks use the same snapshot. Only for explicitly requested specialist checks prepare separate self-contained packets and describe the actual coverage. Never send a whole transcript, credential or raw workspace. Keep files, accounts, links and layout checks local.
 
 ## 4. Authorize and send
 
@@ -31,11 +33,11 @@ Own the final answer. Choose the smallest useful review automatically. If AGENT_
 - Run the previewed arguments with one `--allow` per agreed route. Use stdin only. Never put private text in command arguments, logs or this project. For a large evidence review see [splitting and timeouts](references/routing.md).
 
 ```sh
-# Set runner, host and route from the actual installation and approved plan.
+# Set runner, host and both routes from the actual installation and approved plan.
 python3 "$runner" scan
-python3 "$runner" plan --caller "$host" --task academic --risk normal
+python3 "$runner" plan --caller "$host" --task academic-verification
 # After approval only. For AGY include --origin in both commands.
-python3 "$runner" run --caller "$host" --task academic --risk normal --allow "$route" < "$packet"
+python3 "$runner" run --caller "$host" --task academic-verification --allow "$route1" --allow "$route2" < "$packet"
 ```
 
 ## 5. Verify, reconcile and record

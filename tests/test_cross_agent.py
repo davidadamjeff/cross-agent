@@ -107,6 +107,35 @@ class Routing(unittest.TestCase):
             self.assertEqual(ca.preflight([{"cli":"agy","model":ca.ROUTES["agy"]["fast"][0]}])["agy"]["status"],
                              "selected_model_unavailable")
 
+    def test_full_verification_defaults_and_restrictions(self):
+        opts = ["--task", "academic-verification"]
+        for caller, family in (("codex","gpt"),("claude","claude"),("agy","gemini"),("agy","claude")):
+            origin = ["--origin",family] if caller=="agy" else []
+            preview = plan(*opts,"--caller",caller,*origin)
+            self.assertEqual(preview["mode"],"council")
+            self.assertEqual(len(preview["calls"]),2)
+            self.assertEqual({family, *(r["family"] for r in preview["calls"])},{"gpt","claude","gemini"})
+            self.assertTrue(all(r["mode"]=="blind" and r["effort"]=="high" for r in preview["calls"]))
+        opts += ["--caller","codex"]
+        self.assertEqual([r["model"] for r in plan(*opts)["calls"]],["claude-opus-5-6","gemini-4-carbon-high"])
+        self.assertEqual(plan(*opts,"--mode","solo")["calls"],[])
+        self.assertEqual(len(plan(*opts,"--to","claude")["calls"]),1)
+        for extra in (["--split-evidence"],["--mode","delegate"],["--to","codex"]):
+            self.assertEqual(cli("plan",*opts,*extra).returncode,2)
+        self.assertEqual(cli("run",*opts,"--allow","claude",data=b"test").returncode,2)
+
+    def test_full_verification_delivers_each_whole_packet(self):
+        opts = ["ask_cli.py","run","--task","academic-verification","--allow","claude","--allow","agy"]
+        packet = "P: Mat nu eller senare?\nR: Reflektion\nKrav och källor\nReferenser och AI"
+        with patch.object(sys,"argv",opts), patch.object(ca,"resolve_caller",return_value="codex"), \
+             patch.object(sys,"stdin",io.TextIOWrapper(io.BytesIO(packet.encode()))), \
+             patch.object(ca,"preflight",return_value={}), patch.object(ca,"consult",return_value={"status":"ok"}) as send, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(ca.main(),0)
+        self.assertEqual(sorted((c.args[0]["route"], c.args[1], c.args[3]) for c in send.call_args_list),
+                         [("agy",packet,600),("claude",packet,360)])
+        self.assertEqual(ca.time_limit({"cli":"agy"},"academic-verification",60000,55),55)
+
     def test_auto(self):
         base = ["--caller", "codex"]
         self.assertEqual(plan(*base)["calls"], [])

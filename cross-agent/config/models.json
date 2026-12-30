@@ -30,6 +30,7 @@
   "preferences": {
     "review": ["codex", "claude", "agy"],
     "academic": ["claude", "codex", "agy"],
+    "academic-verification": ["claude", "agy", "codex"],
     "code": ["claude", "codex", "agy"],
     "evidence": ["agy", "claude", "codex"],
     "extract": ["agy", "codex", "claude"]
@@ -42,6 +43,10 @@
     },
     "academic": {
       "claude": {"standard": ["claude-opus-5-6", "medium"]}
+    },
+    "academic-verification": {
+      "claude": {"standard": ["claude-opus-5-6", "medium"]},
+      "agy": {"standard": ["gemini-4-carbon-medium", "medium"], "deep": ["gemini-4-carbon-high", "high"]}
     },
     "evidence": {
       "agy": {"standard": ["gemini-4-carbon-medium", "medium"], "deep": ["gemini-4-carbon-high", "high"]}
