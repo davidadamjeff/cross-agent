@@ -14,7 +14,7 @@ You (in ChatGPT/Codex, Claude Code, or Gemini/Antigravity)
 
 ## Why this exists
 
-If you already pay for ChatGPT, Claude, and Gemini subscriptions, you know the routine: copy a draft, plan, or tricky bug out of one terminal, paste it into another, strip out your first model's bias, and stitch the feedback back together by hand.
+If you already pay for ChatGPT, Claude, and Gemini subscriptions, you know the routine: copy a draft, plan, or tricky bug out of one chat, paste it into another, strip out your first model's bias, and stitch the feedback back together.
 
 Most multi-model tools make you configure separate API keys, pay per-token on top of subscriptions you already have, or give secondary models uncontrolled access to your workspace.
 
