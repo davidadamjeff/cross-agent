@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import datetime
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -39,8 +40,41 @@ Use supplied source labels for findings. State missing evidence and uncertainty.
 """
 
 
+def parent_cli():
+    """Only inspect executable names in the direct shell chain, never command arguments."""
+    names = {"codex": "codex", "claude": "claude", "claude.exe": "claude", "agy": "agy"}
+    pid = os.getppid()
+    for _ in range(5):
+        try:
+            line = subprocess.check_output(
+                ["/bin/ps", "-p", str(pid), "-o", "ppid=,comm="],
+                text=True, stderr=subprocess.DEVNULL, timeout=1)
+            parent, command = line.strip().split(None, 1)
+            pid = int(parent)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            break
+        name = Path(command).name.lstrip("-")
+        if name not in ("bash", "zsh", "fish", "sh", "dash", "env"):
+            return names.get(name)
+    return None
+
+
+def resolve_caller(explicit):
+    signals = {parent_cli()} - {None}
+    if os.getenv("CODEX_THREAD_ID") or os.getenv("CODEX_SESSION_ID"):
+        signals.add("codex")
+    if os.getenv("CLAUDECODE") == "1":
+        signals.add("claude")
+    if len(signals) > 1 or (signals and explicit and explicit not in signals):
+        raise ValueError("conflicting caller signals; verify the active host and inherited session")
+    if not signals and not explicit:
+        raise ValueError("unknown host; supply the actual --caller explicitly")
+    return explicit or signals.pop()
+
+
 def choose(args):
     """The host judges intent. This policy makes the resulting scope reproducible."""
+    args.caller = resolve_caller(args.caller)
     if args.caller == "agy" and not args.origin:
         raise ValueError("specify --origin gemini or claude for AGY")
     family = args.origin or ROUTES[args.caller]["family"]
@@ -89,7 +123,7 @@ def choose(args):
         if model not in CONFIG["inventory"][info["cli"]]:
             raise ValueError("research_required: use a reviewed full ID. Run scan and follow model-evidence.md")
         calls.append(dict(route=route, cli=info["cli"], family=info["family"],
-                          model=model, effort=effort, mode="blind" if count == 2 else mode))
+                          task=args.task, model=model, effort=effort, mode="blind" if count == 2 else mode))
         used.add(info["family"])
         if len(calls) == count:
             break
@@ -133,7 +167,7 @@ def invocation(call, packet, tmp, timeout):
     prompt = PREAMBLE + MODES[call["mode"]] + "\n\n" + packet
     if cli == "claude":
         cmd = [*CLAUDE_FLAGS,
-               "--model", model, "--effort", effort, "--output-format", "json"]
+               "--model", model, "--effort", effort, "--output-format", "stream-json", "--verbose"]
     elif cli == "codex":
         cmd = ["codex", "exec", "-c", 'approval_policy="never"', "--disable", "plugins",
                "-c", "sqlite_home=" + json.dumps(str(tmp)), "--disable", "shell_snapshot",
@@ -186,6 +220,20 @@ def failure(message):
     return "cli_error"
 
 
+def agy_denied(step):
+    # A quoted error in user_input, reasoning or output is not a denied action.
+    if not isinstance(step, dict) or step.get("step_type") in (
+            "user_input", "thinking", "agent_response", "planner_response"):
+        return False
+    if step.get("denied_actions") or step.get("state") == "DENIED":
+        return True
+    tool = step.get("tool_info")
+    error = step.get("error") or (tool.get("error") if isinstance(tool, dict) else None)
+    if not error and (step.get("state") in ("FAILED", "ERROR") or step.get("step_type") == "error"):
+        error = step.get("message") or step.get("text_delta")
+    return bool(error and re.search(r"permission denied|auto-denied|approval required", str(error), re.I))
+
+
 def agy_diagnostics(out, err, source, timeout):
     """Keep structural progress only. Never log text deltas, paths, input or errors."""
     def decode(value):
@@ -207,10 +255,10 @@ def agy_diagnostics(out, err, source, timeout):
             label = step.get("step_type")
             state = step.get("state")
             details["last_step"] = label if label in (
-                "user_input", "agent_response", "thinking", "tool_call", "run_command",
+                "user_input", "agent_response", "thinking", "tool", "tool_call", "run_command",
                 "read_file", "write_file", "error", "planner_response") else "other"
             details["last_state"] = state if state in ("ACTIVE", "DONE", "PENDING", "FAILED", "ERROR") else "other"
-            if label != "agent_response" and "permission denied for" in str(step).lower():
+            if agy_denied(step):
                 details["permission_denied"] = True
         result = event.get("result")
         if isinstance(result, dict):
@@ -225,11 +273,24 @@ def agy_diagnostics(out, err, source, timeout):
 
 def parse(cli, out):
     if cli == "claude":
-        result = json.loads(out)
+        events = [json.loads(line) for line in out.splitlines() if line.strip()]
+        results = [e for e in events if e.get("type") == "result"]
+        if len(events) == 1 and "type" not in events[0] and "result" in events[0]:  # legacy JSON
+            results = events
+        if len(results) != 1:
+            return {"status": "incomplete"}
+        result = results[0]
         if result.get("is_error") or result.get("subtype") != "success":
             return {"status": failure(str(result.get("result")))}
         answer = result["result"]
-        reported = list(result.get("modelUsage", {}))
+        usage = list(result.get("modelUsage", {}))
+        # Assistant messages identify authors. modelUsage can include auxiliary work.
+        authors = [e["message"].get("model") for e in events if e.get("type") == "assistant"]
+        if authors and not all(authors):
+            return {"status": "model_unverified"}
+        reported = sorted(set(authors)) if authors else usage
+        if not authors and (len(usage) != 1 or len(events) > 1 or result.get("type") == "result"):
+            return {"status": "model_unverified", "reported_models": usage}
     else:
         events = [json.loads(line) for line in out.splitlines() if line.strip()]
         if cli == "agy":
@@ -241,9 +302,7 @@ def parse(cli, out):
             if result.get("finished_reason") == "print_timeout":
                 return {"status": "timeout"}
             if result.get("denied_actions") or any(
-                "permission denied for" in str(e.get("step_update", {})).lower()
-                and e.get("step_update", {}).get("step_type") != "agent_response"
-                for e in events
+                agy_denied(e.get("step_update")) for e in events
             ):
                 return {"status": "permission"}
             if result["status"] != "SUCCESS":
@@ -259,7 +318,14 @@ def parse(cli, out):
             answer = messages[-1]["text"] if messages else ""
     if not isinstance(answer, str) or not answer.strip():
         return {"status": "empty"}
-    return {"status": "ok", "reported_models": reported, "answer": answer.strip()}
+    parsed = {"status": "ok", "reported_models": reported, "answer": answer.strip()}
+    if cli == "claude" and authors:
+        if usage and not set(reported).issubset(usage):
+            return {"status": "model_unverified", "reported_models": reported}
+        extra = sorted(set(usage) - set(reported))
+        if extra:
+            parsed["additional_usage_models"] = extra
+    return parsed
 
 
 def record(row):
@@ -267,6 +333,48 @@ def record(row):
     fd = os.open(LOG, os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "a") as log:
         log.write(json.dumps(row) + "\n")
+
+
+OUTCOMES = ("new_finding", "improved_solution", "confirmed", "false_objection", "no_value")
+
+
+def evaluations(run_id=None, outcome=None):
+    """Join local labels with eligible calls only. No prompts, answers or free text."""
+    eligible = {}
+    if LOG.exists():
+        with os.fdopen(os.open(LOG, os.O_RDONLY | os.O_NOFOLLOW)) as log:
+            for line in log:
+                row = json.loads(line)
+                if (row.get("status") == "ok" and row.get("caller") != "doctor"
+                        and row.get("run_id") and row.get("task") in CONFIG["preferences"]):
+                    eligible[row["run_id"]] = row
+    if run_id is not None and (run_id not in eligible or outcome not in OUTCOMES):
+        raise ValueError("expected the run_id of a successful consultation and a known outcome")
+    labels = {}
+    feedback = LOG.with_name("feedback.jsonl")
+    if run_id is not None or feedback.exists():
+        flags = os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CREAT
+        with os.fdopen(os.open(feedback, flags, 0o600), "a+") as log:
+            fcntl.flock(log, fcntl.LOCK_EX)
+            log.seek(0)
+            for line in log:
+                item = json.loads(line)
+                labels[item["run_id"]] = item["outcome"]
+            if run_id is not None:
+                if run_id in labels and labels[run_id] != outcome:
+                    raise ValueError("this review already has an outcome")
+                if run_id not in labels:
+                    log.write(json.dumps({"run_id": run_id, "outcome": outcome}) + "\n")
+                    log.flush()
+                return {"run_id": run_id, "outcome": outcome}
+    groups = {}
+    for key, row in eligible.items():
+        group = (row["task"], row["route"], row["model"], row["effort"])
+        counts = groups.setdefault(group, {})
+        label = labels.get(key, "unrated")
+        counts[label] = counts.get(label, 0) + 1
+    return [{"task": t, "route": r, "model": m, "effort": e, "counts": counts}
+            for (t, r, m, e), counts in sorted(groups.items())]
 
 
 def consult(call, packet, caller, timeout, expected=None):
@@ -304,11 +412,21 @@ def consult(call, packet, caller, timeout, expected=None):
         result = {"status": "os_error"}
     except (ValueError, KeyError, TypeError, AttributeError):
         result = {"status": "invalid_response"}
-    meta = dict(call, **timing, caller=caller, status=result["status"], exit_code=code,
+    meta = dict(call, **timing, run_id=os.urandom(12).hex(), caller=caller, status=result["status"], exit_code=code,
                 elapsed=round(time.monotonic() - start, 2),
                 timestamp=datetime.datetime.now(datetime.timezone.utc).isoformat())
-    if result.get("reported_models"):
-        meta["reported_models"] = result["reported_models"]
+    for key in ("reported_models", "additional_usage_models"):
+        if result.get(key):
+            meta[key] = [m if isinstance(m, str) and re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", m)
+                         else "unrecognized" for m in result[key]]
+            result[key] = meta[key]
+    if result["status"] == "timeout":
+        result["recovery"] = {"automatic_retry": False, "deadline_seconds": timeout,
+                              "next": "inspect_denial" if timing.get("permission_denied")
+                              else "reduce_to_one_claim_group" if call.get("task") == "evidence"
+                              else "narrow_scope"}
+        if timeout < 600 and not timing.get("permission_denied"):
+            result["recovery"]["suggested_timeout"] = min(600, max(180, 2 * timeout))
     try:
         record(meta)
     except OSError:
@@ -356,8 +474,11 @@ def scan(cli):
         return {"status": "catalog_unavailable"}
     known = set(CONFIG["inventory"][cli])
     new = sorted(set(models) - known)
-    return {"status": "research_required" if new else "ok", "models": models,
-            "new": new, "missing": sorted(known - set(models))}
+    report = {"status": "ok", "models": models, "new": new, "missing": sorted(known - set(models))}
+    if new:
+        report["warning"] = "new_models_available"
+        report["next"] = "Research public releases per references/model-evidence.md before selection."
+    return report
 
 
 def preflight(calls):
@@ -367,9 +488,13 @@ def preflight(calls):
         reports = dict(zip(clis, pool.map(scan, clis)))
     for call in calls:
         report = reports[call["cli"]]
-        if report["status"] == "ok" and call["model"] not in report["models"]:
+        if report["status"] != "ok":
+            continue
+        if call["model"] not in CONFIG["inventory"][call["cli"]]:
+            report["status"] = "research_required"
+        elif call["model"] not in report["models"]:
             report["status"] = "selected_model_unavailable"
-    return {k: v for k, v in reports.items() if v["status"] != "ok"}
+    return reports
 
 
 def inspect_cli(cli):
@@ -436,7 +561,29 @@ def time_limit(call, task, size, requested):
         return requested
     if call["cli"] == "agy" and task == "evidence" and size >= 12_000:
         return 480
+    if size >= 48_000 and task in ("academic", "code", "evidence"):
+        return 360
     return 180
+
+
+def packets(stream, split):
+    # The host groups each claim with its evidence. Never split by byte offsets.
+    cap = LIMIT * 6 * 2 + 64 if split else LIMIT
+    data = stream.read(cap + 1)
+    if len(data) > cap:
+        raise ValueError("packet over limit; group claims with their supporting passages")
+    try:
+        parts = json.loads(data.decode()) if split else [data.decode()]
+        if not isinstance(parts, list) or len(parts) != (2 if split else 1):
+            raise ValueError
+        for part in parts:
+            if (not isinstance(part, str) or not part.strip() or "\x00" in part
+                    or len(part.encode()) > LIMIT):
+                raise ValueError
+    except (ValueError, RecursionError):
+        raise ValueError("expected two complete UTF-8 strings in a JSON array, each up to 240000 bytes"
+                         if split else "expected nonempty UTF-8 text up to 240000 bytes") from None
+    return parts
 
 
 def main():
@@ -449,22 +596,32 @@ def main():
     diag = subs.add_parser("doctor", help="check auth and catalogs, use --smoke for live prompts")
     diag.add_argument("--to", choices=ROUTES)
     diag.add_argument("--smoke", action="store_true")
+    feedback = subs.add_parser("feedback", help="label a verified review locally")
+    feedback.add_argument("run_id")
+    feedback.add_argument("outcome", choices=OUTCOMES)
+    subs.add_parser("stats", help="local outcome counts by task, route, requested model and effort")
     for action in ("plan", "run"):
         p = subs.add_parser(action)
-        p.add_argument("--caller", required=True, choices=["codex", "claude", "agy"])
+        p.add_argument("--caller", choices=["codex", "claude", "agy"])
         p.add_argument("--origin", choices=["claude", "gemini"])
         p.add_argument("--mode", choices=["auto", "solo", *MODES, "council"], default="auto")
         p.add_argument("--risk", choices=["routine", "normal", "high", "critical"], default="routine")
         p.add_argument("--task", choices=CONFIG["preferences"], default="review")
         p.add_argument("--to", choices=ROUTES)
         p.add_argument("--tier", choices=["fast", "standard", "deep"])
+        p.add_argument("--split-evidence", action="store_true",
+                       help="two authorized calls to one route, stdin JSON array of two standalone texts")
         p.add_argument("--model")
         p.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max", "ultra"])
         if action == "run":
             p.add_argument("--allow", action="append", choices=ROUTES, default=[],
                            help="authorize one exact route for this packet, repeat for council")
-            p.add_argument("--timeout", type=int, help="1–600 seconds. Default 180, large AGY evidence packets 480. AGY has 15 s exit grace.")
+            p.add_argument("--timeout", type=int, help="1–600 seconds per call. Adaptive default 180–480. AGY has 15 s exit grace.")
     args = parser.parse_args()
+    if args.action in ("feedback", "stats"):
+        result = evaluations(args.run_id, args.outcome) if args.action == "feedback" else evaluations()
+        print(json.dumps(result, indent=2))
+        return 0
     if args.action == "scan":
         clis = [ROUTES[args.to]["cli"]] if args.to else ["codex", "claude", "agy"]
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
@@ -477,6 +634,11 @@ def main():
         return int(any(r["status"] != "ok" or r.get("smoke", {}).get("status", "ok") != "ok"
                        for r in results.values()))
     plan = choose(args)
+    plan["caller"] = args.caller
+    if args.split_evidence:
+        if args.task != "evidence" or len(plan["calls"]) != 1:
+            raise ValueError("--split-evidence requires one evidence route, no council or solo")
+        plan["calls"] = [dict(plan["calls"][0], part=i) for i in (1, 2)]
     if args.action == "plan" or not plan["calls"]:
         print(json.dumps(plan, indent=2))
         return 0
@@ -486,20 +648,22 @@ def main():
         raise ValueError("timeout must be 1 to 600 seconds")
     if sys.stdin.isatty():
         raise ValueError("provide task and evidence over stdin")
-    data = sys.stdin.buffer.read(LIMIT + 1)
-    if not data.strip() or len(data) > LIMIT or b"\x00" in data:
-        raise ValueError("expected nonempty UTF-8 text up to 240000 bytes, split large packets")
-    packet = data.decode()
-    blocked = preflight(plan["calls"])
+    parts = packets(sys.stdin.buffer, args.split_evidence)
+    if not args.split_evidence:
+        parts *= len(plan["calls"])
+    reports = preflight(plan["calls"])
+    blocked = {k: v for k, v in reports.items() if v["status"] != "ok"}
     if blocked:
         print(json.dumps({"dispatched": False, "checks": blocked,
                           "next": "See references/model-evidence.md before retrying."}, indent=2))
         return 2
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        jobs = [pool.submit(consult, c, packet, args.caller, time_limit(c, args.task, len(data), args.timeout))
-                for c in plan["calls"]]
+        jobs = [pool.submit(consult, c, packet, args.caller,
+                            time_limit(c, args.task, len(packet.encode()), args.timeout))
+                for c, packet in zip(plan["calls"], parts)]
         results = [job.result() for job in jobs]
-    print(json.dumps({"mode": plan["mode"], "results": results}, ensure_ascii=False, indent=2))
+    warnings = {k: {"warning": v["warning"], "new": v["new"]} for k, v in reports.items() if v.get("warning")}
+    print(json.dumps({"mode": plan["mode"], "warnings": warnings, "results": results}, ensure_ascii=False, indent=2))
     return int(any(r["status"] != "ok" for r in results))
 
 

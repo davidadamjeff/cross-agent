@@ -44,3 +44,16 @@ Replaces the original model and permission settings described above. Run `python
 ## AGY deadline handling, 2026-12-30
 
 An initial real evidence consultation hit the runner's 300-second deadline. A narrower check on the same route and effort completed after about 100 seconds. No cause was inferred from elapsed time. The runner now allows 15 seconds for AGY to report its timeout. A synthetic one-second AGY deadline returned exit 0 with print_timeout, correctly rejected as incomplete and logged as an AGY timeout. Offline tests cover interrupted JSON, metadata redaction, explicit deadlines and the 480-second default for AGY evidence packets of at least 12,000 bytes. All 18 tests passed on Python 3.9 and 3.15.
+
+## Cross-Agent v1.1.0, 2026-12-30
+
+Supersedes v1 behavior for new unrelated model IDs, identity checks and timeouts.
+
+- All 25 offline tests passed with Python 3.9.6 and 3.15.2. The skill validator passed. Run the tests and validator after editing the registry. See the [release procedure](../cross-agent/references/model-evidence.md).
+- All three installed paths used the same runner. The current Codex session was detected even through another installation path. An explicit conflicting Claude identity failed before dispatch. Claude and AGY host detection were simulated in the tests. AGY still requires its active family. A separate offline agent checked a two-part evidence preview and a simulated Claude grading preview.
+- Catalogs matched the 46 registered IDs. An unrelated simulated discovery warned while both reviewed council calls succeeded under mocks. A missing selection blocked both calls before dispatch. New-release research remains a host task and no new public release was needed during testing.
+- Synthetic smoke prompts succeeded on Codex, Claude Code, AGY Gemini and AGY Claude. Claude stream events supplied the author separately from usage. Multiple usage IDs and conflicting author IDs were simulated. Codex still does not report a separately verified author.
+- A real two-part synthetic check on Carbon medium correctly distinguished a four-point increase from doubling and found three successful reads out of four. Quoted permission denial text passed. In a separate negative probe, AGY refused a disposable file read and returned a nested tool_info.error despite exit code zero. The initial parser missed that status. The corrected parser rejected it on retest, and the synthetic file content stayed private.
+- A disposable run log and feedback file verified the feedback and stats commands. No test ratings entered the normal statistics. Real outcome data has yet to accumulate. Deadline thresholds are operational defaults, not accuracy or speed estimates.
+
+Local history is tagged v1.0.0 before the changes and v1.1.0 after verification. Inspect with `git diff v1.0.0 v1.1.0`. Keep packet files and logs outside this synced workspace. No remote is required.

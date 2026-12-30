@@ -15,8 +15,11 @@ import ask_cli as ca
 
 
 def cli(*args, data=b"", depth="0"):
-    return subprocess.run([sys.executable, ca.__file__, *args], input=data, capture_output=True,
-                          env=dict(os.environ, AGENT_BRIDGE_DEPTH=depth), timeout=5)
+    env = dict(os.environ, AGENT_BRIDGE_DEPTH=depth)
+    for k in ("CLAUDECODE", "CODEX_THREAD_ID", "CODEX_SESSION_ID"):
+        env.pop(k, None)
+    return subprocess.run([sys.executable, "-B", ca.__file__, *args], input=data,
+                          capture_output=True, env=env, timeout=5)
 
 
 def plan(*args):
@@ -39,23 +42,56 @@ class Routing(unittest.TestCase):
                     if info["cli"] == "agy":
                         self.assertTrue(model.endswith("-" + effort))
 
-    def test_new_release_stops_both_calls(self):
+    def test_new_unrelated_release_warns_and_preserves_council(self):
         unknown = "gemini-new-test-medium"
         def fake(cli, cwd):
             return ca.CONFIG["inventory"][cli] + ([unknown] if cli == "agy" else [])
         args = ["ask_cli.py", "run", "--caller", "codex", "--mode", "council",
                 "--allow", "claude", "--allow", "agy"]
         output = io.StringIO()
-        with patch.object(ca, "catalog", side_effect=fake), patch.object(ca, "consult") as dispatched, \
+        with patch.object(ca, "catalog", side_effect=fake), patch.object(ca, "consult", return_value={"status":"ok"}) as dispatched, \
              patch.object(ca.shutil, "which", return_value="/unused"), patch.object(sys, "argv", args), \
              patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"private packet"))), \
              contextlib.redirect_stdout(output):
-            self.assertEqual(ca.main(), 2)
-            dispatched.assert_not_called()
+            with patch.object(ca, "resolve_caller", return_value="codex"):
+                self.assertEqual(ca.main(), 0)
+            self.assertEqual(dispatched.call_count, 2)
+            self.assertNotIn(unknown, [item.args[0]["model"] for item in dispatched.call_args_list])
         report = json.loads(output.getvalue())
-        self.assertFalse(report["dispatched"])
-        self.assertEqual(report["checks"]["agy"]["new"], [unknown])
+        self.assertEqual(report["warnings"]["agy"]["new"], [unknown])
         self.assertNotIn("private packet", output.getvalue())
+
+    def test_missing_selected_model_blocks_entire_council_even_if_new_ids_exist(self):
+        def fake(cli):
+            return {"status": "ok", "models": ca.CONFIG["inventory"][cli] if cli != "agy" else ["new"],
+                    "new": ["new"], "warning": "new_models_available"}
+        args = ["ask_cli.py", "run", "--caller", "codex", "--mode", "council",
+                "--allow", "claude", "--allow", "agy"]
+        with patch.object(ca, "scan", side_effect=fake), patch.object(ca, "consult") as send, \
+             patch.object(sys, "argv", args), patch.object(ca, "resolve_caller", return_value="codex"), \
+             patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(b"x"))), \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(ca.main(), 2)
+            send.assert_not_called()
+        self.assertEqual(json.loads(output.getvalue())["checks"]["agy"]["status"], "selected_model_unavailable")
+        with patch.object(ca, "scan", side_effect=fake):
+            self.assertEqual(ca.preflight([{"cli":"agy","model":"new"}])["agy"]["status"], "research_required")
+
+    def test_host_detection(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(ca, "parent_cli", return_value=None):
+            self.assertRaises(ValueError, ca.resolve_caller, None)
+            self.assertEqual(ca.resolve_caller("agy"), "agy")
+            os.environ["CLAUDECODE"] = "1"
+            self.assertEqual(ca.resolve_caller(None), "claude")
+            self.assertRaises(ValueError, ca.resolve_caller, "codex")
+            os.environ["CODEX_THREAD_ID"] = "synthetic"
+            self.assertRaises(ValueError, ca.resolve_caller, None)
+            del os.environ["CLAUDECODE"]
+            self.assertEqual(ca.resolve_caller(None), "codex")
+        for host in ("agy", "claude", "codex"):
+            with patch.dict(os.environ, {}, clear=True), patch.object(subprocess, "check_output",
+                    side_effect=["123 /bin/zsh", "1 /path with spaces/" + host]):
+                self.assertEqual(ca.resolve_caller(None), host)
 
     def test_claude_discovery_no_prompt(self):
         raw = {"type":"control_response","response":{"response":{"models":[
@@ -68,7 +104,7 @@ class Routing(unittest.TestCase):
         self.assertEqual(cli("plan", "--caller", "agy", "--origin", "gemini", "--to", "codex",
                              "--model", "gpt-new", "--effort", "high").returncode, 2)
         with patch.object(ca, "scan", return_value={"status":"ok","models":["a"]}):
-            self.assertEqual(ca.preflight([{"cli":"agy","model":"b"}])["agy"]["status"],
+            self.assertEqual(ca.preflight([{"cli":"agy","model":ca.ROUTES["agy"]["fast"][0]}])["agy"]["status"],
                              "selected_model_unavailable")
 
     def test_auto(self):
@@ -127,6 +163,94 @@ class Transport(unittest.TestCase):
         self.assertEqual(ca.time_limit(agy, "evidence", 14000, 300), 300)
         self.assertEqual(ca.time_limit({"cli": "claude"}, "evidence", 14000, None), 180)
 
+        self.assertEqual(ca.time_limit({"cli": "claude"}, "academic", 48000, None), 360)
+        self.assertEqual(ca.time_limit(agy, "evidence", 48000, None), 480)
+
+    def test_denial_vs_quoted_example(self):
+        for kind in ("user_input", "thinking", "agent_response", "planner_response", "tool_call"):
+            step = {"step_type":kind, "state":"DONE", "text_delta":"Permission denied for example"}
+            events = [{"event":"step_update","step_update":step},
+                      {"event":"result","result":{"status":"SUCCESS","response":"OK"}}]
+            data = "\n".join(map(json.dumps, events))
+            self.assertEqual(ca.parse("agy", data)["status"], "ok")
+            self.assertNotIn("permission_denied", ca.agy_diagnostics(data, "", "runner", 5))
+        step.update(step_type="read_file", state="FAILED", error="permission denied for x")
+        data = "\n".join(map(json.dumps, events))
+        self.assertEqual(ca.parse("agy", data)["status"], "permission")
+        self.assertTrue(ca.agy_diagnostics(data, "", "runner", 5)["permission_denied"])
+
+    def test_live_agy_tool_error_shape(self):
+        step = {"step_type":"tool", "state":"ERROR", "tool_info":{
+            "name":"read_file","parameters":{"Path":"proof.txt"},
+            "error":{"type":"TOOL_ERROR","message":"Permission denied for read_file(proof.txt)"}}}
+        events = [{"event":"step_update","step_update":step},
+                  {"event":"result","result":{"status":"SUCCESS","response":"BLOCKED"}}]
+        data = "\n".join(map(json.dumps,events))
+        self.assertEqual(ca.parse("agy", data)["status"], "permission")
+        diagnostics = ca.agy_diagnostics(data, "", "runner", 5)
+        self.assertTrue(diagnostics["permission_denied"])
+        self.assertNotIn("proof.txt", str(diagnostics))
+        step["tool_info"]["parameters"]["Path"] = "Permission denied for example"
+        del step["tool_info"]["error"]
+        self.assertFalse(ca.agy_denied(step))
+
+    def test_claude_identity(self):
+        call = plan("--caller", "codex", "--to", "claude")["calls"][0]
+        model = call["model"]
+        result = {"type":"result","subtype":"success","result":"private","modelUsage":{model:{}, "extra":{}}}
+        with patch.object(ca,"record") as log, patch.object(ca, "execute") as run, \
+             patch.object(ca.shutil,"which",return_value="/fake"), patch.object(ca,"seatbelt",return_value="policy"):
+            for actual, status in [(model,"ok"), ("extra","model_mismatch"), (None,"model_unverified")]:
+                events = [{"type":"assistant","message":{"model":actual}},result] if actual else [result]
+                run.return_value = (0, "\n".join(map(json.dumps,events)), "")
+                output = ca.consult(call, "private", "codex", 10)
+                self.assertEqual(output["status"], status)
+                if status == "ok":
+                    self.assertEqual(output["additional_usage_models"], ["extra"])
+                else:
+                    self.assertNotIn("answer",output)
+                self.assertNotIn("private", str(log.call_args))
+
+    def test_split(self):
+        opts = ["--task","evidence","--caller","codex","--risk","high","--split-evidence"]
+        planned = plan(*opts)["calls"]
+        self.assertEqual([x["part"] for x in planned], [1,2])
+        self.assertEqual(planned[0]["model"], planned[1]["model"])
+        self.assertEqual(cli("plan", *opts, "--mode", "council").returncode, 2)
+        for data in (b"[]", b'["x",""]', b'["x","y","z"]', b'["x",0]', b'["x","y"]oops',
+                     json.dumps(["z","å"*120001]).encode()):
+            self.assertRaises(ValueError, ca.packets, io.BytesIO(data), True)
+        parts = ["claim 1 • source 1", "claim 2 • source 2"]
+        def answer(call, packet, caller, timeout):
+            return {"part":call["part"], "status":"ok" if call["part"]==1 else "timeout"}
+        with patch.object(sys, "argv", ["run","run",*opts,"--allow","agy"]), \
+             patch.object(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(parts).encode()))), \
+             patch.object(ca, "resolve_caller", return_value="codex"), patch.object(ca, "preflight",return_value={}), \
+             patch.object(ca, "consult",side_effect=answer) as send, contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ca.main(),1)
+            self.assertEqual([r["status"] for r in json.loads(out.getvalue())["results"]], ["ok","timeout"])
+            self.assertEqual(sorted(c.args[1] for c in send.call_args_list),parts)
+
+    def test_feedback_privacy(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(ca, "LOG", Path(work)/"runs.jsonl"):
+            row = dict(task="academic",route="claude",model="test",effort="low",caller="codex",status="ok")
+            ca.record(dict(row,run_id="first"))
+            ca.record(dict(row,run_id="second"))
+            ca.record(dict(row,run_id="diag",caller="doctor"))
+            ca.record(dict(row,run_id="failed",status="timeout"))
+            ca.record({"status":"ok"})
+            self.assertEqual(ca.evaluations()[0]["counts"],{"unrated":2})
+            for bad in ("diag","failed","unknown"):
+                self.assertRaises(ValueError,ca.evaluations,bad,"confirmed")
+            self.assertRaises(ValueError,ca.evaluations,"first","private answer")
+            for _ in range(2):
+                ca.evaluations("first","confirmed")
+            self.assertRaises(ValueError,ca.evaluations,"first","new_finding")
+            self.assertEqual(ca.evaluations()[0]["counts"],{"unrated":1,"confirmed":1})
+            file = Path(work)/"feedback.jsonl"
+            self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(file.read_text()),{"run_id":"first","outcome":"confirmed"})
+
     def test_termination_diagnostics(self):
         step = {"event":"step_update", "step_update":{"step_type":"read_file","state":"FAILED",
                 "error":"permission denied for privatefile", "text_delta":"PRIVATE"}}
@@ -141,6 +265,8 @@ class Transport(unittest.TestCase):
             self.assertEqual((res["timeout_source"], res["last_event"], res["last_step"]),
                              ("runner", "step_update", "read_file"))
             self.assertTrue(res["permission_denied"])
+            self.assertEqual(res["recovery"]["next"], "inspect_denial")
+            self.assertNotIn("suggested_timeout", res["recovery"])
             self.assertNotRegex(str(log.call_args).lower(), "private|secret")
             run.side_effect = None
             run.return_value = (0, json.dumps({"event":"result","result":{"finished_reason":"print_timeout",
@@ -148,6 +274,8 @@ class Transport(unittest.TestCase):
             res = ca.consult(call, "private", "test", 1)
             self.assertEqual((res["timeout_source"], res["last_event"], res["exit_code"]), ("agy", "result", 0))
             self.assertNotIn("answer", res)
+            self.assertFalse(res["recovery"]["automatic_retry"])
+            self.assertEqual(res["recovery"]["suggested_timeout"], 180)
 
     def test_reject_incomplete(self):
         partial = {"event":"result","result":{"status":"SUCCESS","response":"unfinished",
