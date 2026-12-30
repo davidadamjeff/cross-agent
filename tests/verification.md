@@ -1,6 +1,6 @@
 # Cross-agent v1 verification
 
-Local checks on David’s Mac, 2026-12-30. Tested with AGY 1.6.6, Claude Code 2.1.358 and Codex CLI 0.180.0. All model inputs were synthetic. No actual Google Doc or source PDF was used.
+Local checks on macOS, 2026-12-30. Tested with AGY 1.6.6, Claude Code 2.1.358 and Codex CLI 0.180.0. All model inputs were synthetic. No actual Google Doc or source PDF was used.
 
 ## Recheck
 

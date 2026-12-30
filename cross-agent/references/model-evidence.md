@@ -1,6 +1,6 @@
 # Model selection and new releases
 
-Last reviewed 2026-12-30. [models.json](../config/models.json) controls routing. A task preference is a starting point for the host, conditional on tool restrictions, required independence, material authorization, and the actual CLI catalog. These reviews use text packets. Results from agents with terminals, search or PDF readers do not establish accuracy on David's assignments.
+Last reviewed 2026-12-30. [models.json](../config/models.json) controls routing. A task preference is a starting point for the host, conditional on tool restrictions, required independence, material authorization, and the actual CLI catalog. These reviews use text packets. Results from agents with terminals, search or PDF readers do not establish accuracy on real user assignments.
 
 ## Research first on discovery
 
