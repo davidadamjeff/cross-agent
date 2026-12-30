@@ -47,15 +47,16 @@ Most multi-model tools make you configure separate API keys, pay per-token on to
 └── codex-terminal.md                # Codex CLI terminal reference
 ```
 
-## Requirements
+## Prerequisites
 
+- **Subscriptions & CLIs:** Active subscriptions to **ChatGPT/Codex**, **Claude (Code)**, and/or **Google Gemini AI (Antigravity)** (at least two different families for independent reviews), with their respective CLIs (`codex`, `claude`, `agy`) installed and signed in.
+  - *Easy setup:* Ask whichever AI client you already use: `"Install and help me sign in to the CLIs for Codex, Claude Code, and Antigravity (agy)"`.
 - **macOS** (uses `/usr/bin/sandbox-exec` for per-process isolation)
 - **Python 3.9+** (standard library only)
-- One or more signed-in CLIs on `PATH`: `codex`, `claude`, `agy`
 
 ## Installation
 
-Clone the repository and symlink `cross-agent/` into the skill directories of the CLIs you use:
+Clone the repository and symlink `cross-agent/` into the skill directories of the CLIs you use (or ask your AI client to clone and symlink `davidadamjeff/cross-agent` for you):
 
 ```sh
 git clone https://github.com/davidadamjeff/cross-agent.git
