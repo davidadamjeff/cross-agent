@@ -1,0 +1,73 @@
+{
+  "reviewed": "2026-12-30",
+  "evidence": "references/model-evidence.md",
+  "routes": {
+    "codex": {
+      "cli": "codex", "family": "gpt",
+      "fast": ["gpt-6.2-sol", "low"],
+      "standard": ["gpt-6.2-sol", "medium"],
+      "deep": ["gpt-6.3-astra", "high"]
+    },
+    "claude": {
+      "cli": "claude", "family": "claude",
+      "fast": ["claude-haiku-5-5", "low"],
+      "standard": ["claude-sonnet-5-6", "medium"],
+      "deep": ["claude-opus-5-6", "high"]
+    },
+    "agy": {
+      "cli": "agy", "family": "gemini",
+      "fast": ["gemini-helium-low", "low"],
+      "standard": ["gemini-4-neon-medium", "medium"],
+      "deep": ["gemini-4-neon-high", "high"]
+    },
+    "agy-claude": {
+      "cli": "agy", "family": "claude",
+      "fast": ["claude-sonnet-5-5-low", "low"],
+      "standard": ["claude-sonnet-5-5-medium", "medium"],
+      "deep": ["claude-opus-5-5-high", "high"]
+    }
+  },
+  "preferences": {
+    "review": ["codex", "claude", "agy"],
+    "academic": ["claude", "codex", "agy"],
+    "code": ["claude", "codex", "agy"],
+    "evidence": ["agy", "claude", "codex"],
+    "extract": ["agy", "codex", "claude"]
+  },
+  "overrides": {
+    "code": {
+      "claude": {"standard": ["claude-sonnet-5-6", "high"]},
+      "codex": {"standard": ["gpt-6.3-astra", "medium"]},
+      "agy": {"standard": ["gemini-4-neon-high", "high"]}
+    },
+    "academic": {
+      "claude": {"standard": ["claude-opus-5-6", "medium"]}
+    },
+    "evidence": {
+      "agy": {"standard": ["gemini-4-carbon-medium", "medium"], "deep": ["gemini-4-carbon-high", "high"]}
+    },
+    "extract": {
+      "agy": {"standard": ["gemini-helium-medium", "medium"], "deep": ["gemini-4-carbon-high", "high"]}
+    }
+  },
+  "inventory": {
+    "codex": [
+      "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.1-sol",
+      "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-luna"
+    ],
+    "claude": [
+      "claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-haiku-5-5",
+      "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-haiku-4-5-20251001",
+      "claude-sonnet-5", "claude-opus-5", "claude-fable-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"
+    ],
+    "agy": [
+      "gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-neon-xhigh",
+      "gemini-4-carbon-low", "gemini-4-carbon-medium", "gemini-4-carbon-high",
+      "gemini-helium-low", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh",
+      "gemini-4-hydrogen-low", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh",
+      "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator",
+      "claude-opus-5-5-low", "claude-opus-5-5-medium", "claude-opus-5-5-high",
+      "claude-sonnet-5-5-low", "claude-sonnet-5-5-medium", "claude-sonnet-5-5-high"
+    ]
+  }
+}
