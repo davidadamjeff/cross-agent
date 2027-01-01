@@ -1,5 +1,7 @@
 # cross-agent
 
+[![Tests](https://github.com/davidadamjeff/cross-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/davidadamjeff/cross-agent/actions/workflows/tests.yml)
+
 **Stop copy-pasting between ChatGPT/Codex, Claude (Code), and Gemini (Antigravity).**
 
 Get blind second opinions, adversarial critiques, bounded read-only research, or full 3-family reviews directly from whichever AI CLI you're already working in—**using your existing subscriptions (ChatGPT, Claude, Gemini), with no API keys, extra billing, or background daemons.**
@@ -48,6 +50,9 @@ The coordinating CLI checks what requires direct local access—files, tests, PD
 ├── tests/
 │   ├── test_cross_agent.py          # Offline unit and macOS sandbox tests
 │   └── verification.md              # Local verification notes across all three CLIs
+├── docs/troubleshooting.md          # Sign-in, quota and sandbox problems
+├── AGENTS.md                        # For AI agents that check or change the code
+├── CHANGELOG.md
 ├── agy-terminal.md                  # Antigravity CLI terminal reference
 ├── claude-terminal.md               # Claude Code CLI terminal reference
 └── codex-terminal.md                # Codex CLI terminal reference
@@ -111,6 +116,8 @@ Run the offline test suite (no network calls, no model usage, no user files):
 ```sh
 python3 -B -m unittest discover -s tests -v
 ```
+
+GitHub runs them on macOS at every change. If something doesn't work, see [troubleshooting](docs/troubleshooting.md).
 
 ## Security & Privacy Notes
 
